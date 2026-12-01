@@ -320,7 +320,7 @@ game.health += 0.023 * game.healthGain;
 			game.opponentVocals.volume = 0;
 			@:privateAccess game.doDeathCheck(true);
 		}
-		var last:Int = game.combo;
+		var last:Float = game.combo;
 		game.combo = 0;
 		game.health -= 0.1 * n * game.healthLoss;
 		game.songScore -= 10 * n;
