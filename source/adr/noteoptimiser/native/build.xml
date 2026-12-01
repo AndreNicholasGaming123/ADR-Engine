@@ -1,0 +1,52 @@
+<xml>
+  <set name="NOTES_NATIVE_DIR" value="${this_dir}" />
+  <files id="haxe">
+    <compilervalue name="-I" value="${NOTES_NATIVE_DIR}/lzma/" />
+    <compilervalue name="-I" value="${NOTES_NATIVE_DIR}/zstd/" />
+  </files>
+  <files id="lzma_glue" dir="${NOTES_NATIVE_DIR}/lzma">
+    <compilerflag value="-DZ7_ST" />
+    <compilervalue name="-I" value="${NOTES_NATIVE_DIR}/lzma/" />
+    <file name="lzma_glue.c" />
+    <file name="LzmaEnc.c" />
+    <file name="LzmaDec.c" />
+    <file name="LzFind.c" />
+    <file name="CpuArch.c" />
+  </files>
+  <files id="zstd_lib" dir="${NOTES_NATIVE_DIR}/zstd">
+    <compilerflag value="-DZSTD_DISABLE_ASM" />
+    <compilerflag value="-DZSTD_LEGACY_SUPPORT=0" />
+    <compilerflag value="-DXXH_NAMESPACE=ZSTD_" />
+    <compilervalue name="-I" value="${NOTES_NATIVE_DIR}/zstd/" />
+    <file name="common/debug.c" />
+    <file name="common/entropy_common.c" />
+    <file name="common/error_private.c" />
+    <file name="common/fse_decompress.c" />
+    <file name="common/pool.c" />
+    <file name="common/threading.c" />
+    <file name="common/xxhash.c" />
+    <file name="common/zstd_common.c" />
+    <file name="compress/fse_compress.c" />
+    <file name="compress/hist.c" />
+    <file name="compress/huf_compress.c" />
+    <file name="compress/zstd_compress.c" />
+    <file name="compress/zstd_compress_literals.c" />
+    <file name="compress/zstd_compress_sequences.c" />
+    <file name="compress/zstd_compress_superblock.c" />
+    <file name="compress/zstd_double_fast.c" />
+    <file name="compress/zstd_fast.c" />
+    <file name="compress/zstd_lazy.c" />
+    <file name="compress/zstd_ldm.c" />
+    <file name="compress/zstd_opt.c" />
+    <file name="compress/zstd_preSplit.c" />
+    <file name="compress/zstdmt_compress.c" />
+    <file name="decompress/huf_decompress.c" />
+    <file name="decompress/zstd_ddict.c" />
+    <file name="decompress/zstd_decompress.c" />
+    <file name="decompress/zstd_decompress_block.c" />
+  </files>
+  <target id="haxe">
+    <files id="lzma_glue" />
+    <files id="zstd_lib" />
+  </target>
+</xml>
