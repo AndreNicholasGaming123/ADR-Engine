@@ -195,7 +195,7 @@ class PlayState extends MusicBeatState
 
 	public var gfSpeed:Int = 1;
 	public var health(default, set):Float = 1;
-	public var combo:Int = 0;
+	public var combo:Float = 0;
 	// Running count used only by the optional combined opponent + player popup.
 	public var popupNoteCount:Float = 0.0;
 	// Optimized hits defer the combined number sprite until chart stats refresh.
