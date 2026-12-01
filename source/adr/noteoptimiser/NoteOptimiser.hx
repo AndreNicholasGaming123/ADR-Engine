@@ -293,10 +293,15 @@ class NoteOptimiser
 		layer.hitLen[l] = len > 0 ? t + len - pos : 0;
 		holdEnd[l] = len > 0 ? t + len : Math.NEGATIVE_INFINITY;
 
-		if(game.combo < 2147483647) game.combo++; // no more 9999 cap, just dont wrap negative
-		var r:backend.Rating = @:privateAccess game.popUpScore(null, Math.abs(t - pos + ClientPrefs.data.ratingOffset));
-		if(r.noteSplash) layer.splashT[l] = pos;
-		game.health += 0.023 * game.healthGain;
+if(game.combo < 1.79e+308) {
+    // Once past 2^53 (9 quadrillion), +1 stops working due to float precision, so scale it up
+    if(game.combo >= 9007199254740992) game.combo *= 1.000001;
+    else game.combo++;
+}
+var r:backend.Rating = @:privateAccess game.popUpScore(null, Math.abs(t - pos + ClientPrefs.data.ratingOffset));
+if(r.noteSplash) layer.splashT[l] = pos;
+game.health += 0.023 * game.healthGain;
+
 
 		var ch:Character = game.boyfriend;
 		if(ch != null) {
@@ -315,7 +320,7 @@ class NoteOptimiser
 			game.opponentVocals.volume = 0;
 			@:privateAccess game.doDeathCheck(true);
 		}
-		var last:Int = game.combo;
+		var last:Float = game.combo;
 		game.combo = 0;
 		game.health -= 0.1 * n * game.healthLoss;
 		game.songScore -= 10 * n;
