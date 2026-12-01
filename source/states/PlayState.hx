@@ -3455,7 +3455,7 @@ class PlayState extends MusicBeatState
 			doDeathCheck(true);
 		}
 
-		var lastCombo:Int = combo;
+		var lastCombo:Float = combo;
 		combo = 0;
 
 		if(note != null && !note.isSustainNote)
