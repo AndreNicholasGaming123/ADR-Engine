@@ -1,6 +1,6 @@
 #ifndef ZIP7_INC_PRECOMP_H
 #define ZIP7_INC_PRECOMP_H
-#include "Compiler.h"
+#include "Z7Compiler.h"
 
 #ifdef _MSC_VER
 

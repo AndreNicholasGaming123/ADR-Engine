@@ -4,6 +4,7 @@
     <compilervalue name="-I" value="${NOTEFORGE_NATIVE_DIR}/" />
   </files>
   <files id="noteforge_lzma" dir="${NOTEFORGE_NATIVE_DIR}">
+    <cache value="true" project="noteforge_lzma" />
     <compilerflag value="-DZ7_ST" />
     <compilervalue name="-I" value="${NOTEFORGE_NATIVE_DIR}/" />
     <file name="noteforge_lzma_glue.c" />
@@ -13,6 +14,7 @@
     <file name="CpuArch.c" />
   </files>
   <files id="noteforge_zstd" dir="${NOTEFORGE_NATIVE_DIR}">
+    <cache value="true" project="noteforge_zstd" />
     <compilerflag value="-DZSTD_DISABLE_ASM" />
     <compilerflag value="-DZSTD_LEGACY_SUPPORT=0" />
     <compilerflag value="-DXXH_NAMESPACE=ZSTD_" />

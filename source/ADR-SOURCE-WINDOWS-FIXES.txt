@@ -1,0 +1,16 @@
+ADR Engine source compatibility fixes
+
+1. The 7-Zip SDK header Compiler.h conflicted by filename case with the
+   Zstandard header compiler.h on case-insensitive Windows filesystems.
+   It has been renamed to Z7Compiler.h, and Precomp.h now includes that name.
+   This preserves the 7-Zip diagnostic macro definitions and prevents the
+   C2061/C2059 errors in noteforge_lzma_glue.c.
+
+2. ChartingState.hx used an integer literal larger than Haxe/C++ integer
+   limits. Its numeric-stepper upper bound is now expressed as a Float literal.
+
+3. NoteForge's LZMA and Zstandard C source groups are marked for hxcpp's
+   compile cache. CI must configure HXCPP_COMPILE_CACHE for persistent caching.
+
+The source folder was packaged and structurally checked. A complete Haxe,
+MSVC, macOS, and Linux build was not run in this environment.
