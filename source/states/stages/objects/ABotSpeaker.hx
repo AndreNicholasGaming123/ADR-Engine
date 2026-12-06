@@ -2,9 +2,8 @@ package states.stages.objects;
 
 #if funkin.vis
 import funkin.vis.dsp.SpectralAnalyzer;
+import funkin.vis.dsp.Bar;
 #end
-
-import objects.Bar;
 
 class ABotSpeaker extends FlxSpriteGroup
 {
