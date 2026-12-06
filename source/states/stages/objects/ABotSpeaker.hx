@@ -4,6 +4,8 @@ package states.stages.objects;
 import funkin.vis.dsp.SpectralAnalyzer;
 #end
 
+import objects.Bar;
+
 class ABotSpeaker extends FlxSpriteGroup
 {
 	final VIZ_MAX = 7; //ranges from viz1 to viz7
@@ -117,9 +119,11 @@ class ABotSpeaker extends FlxSpriteGroup
 		speaker.anim.play('anim', true);
 	}
 
-	#if funkin.vis
-	public function initAnalyzer()
+	// Keep this method available on every build target. The analyzer implementation
+	// is only compiled when funkin.vis is enabled.
+	public function initAnalyzer():Void
 	{
+		#if funkin.vis
 		@:privateAccess
 		analyzer = new SpectralAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
 	
@@ -128,16 +132,16 @@ class ABotSpeaker extends FlxSpriteGroup
 		// So we want to manually change it!
 		analyzer.fftN = 256;
 		#end
+		#end
 	}
-	#end
 
 	var lookingAtRight:Bool = true;
-	public function lookLeft()
+	public function lookLeft():Void
 	{
 		if(lookingAtRight) eyes.anim.play('lookleft', true);
 		lookingAtRight = false;
 	}
-	public function lookRight()
+	public function lookRight():Void
 	{
 		if(!lookingAtRight) eyes.anim.play('lookright', true);
 		lookingAtRight = true;
