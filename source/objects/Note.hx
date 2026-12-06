@@ -103,7 +103,7 @@ class Note extends FlxSprite
 		texture: null,
 		antialiasing: !PlayState.isPixelStage,
 		useGlobalShader: false,
-		useRGBShader: (PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true,
+		useRGBShader: !ClientPrefs.data.disableNoteShaders && ((PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true),
 		r: -1,
 		g: -1,
 		b: -1,
@@ -261,7 +261,7 @@ class Note extends FlxSprite
 		if(noteData > -1)
 		{
 			rgbShader = new RGBShaderReference(this, initializeGlobalRGBShader(noteData));
-			if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) rgbShader.enabled = false;
+			if(ClientPrefs.data.disableNoteShaders || (PlayState.SONG != null && PlayState.SONG.disableNoteRGB)) rgbShader.enabled = false;
 			texture = '';
 
 			x += swagWidth * (noteData);

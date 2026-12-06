@@ -243,10 +243,10 @@ class LoadingState extends MusicBeatState
 				dots = '...';
 		}
 		#if cpp
-		var st:String = adr.noteoptimiser.chart.ChartLoader.status;
+		var st:String = adr.noteforge.NoteForgeChartLoader.status;
 		if (!chartReady && st != null)
 		{
-			var pr:Float = adr.noteoptimiser.chart.ChartLoader.progress;
+			var pr:Float = adr.noteforge.NoteForgeChartLoader.progress;
 			loadingText.text = 'Chart: ' + st + (pr >= 0 ? ' ' + Math.round(pr * 100) + '%' : '') + dots;
 		}
 		else loadingText.text = Language.getPhrase('now_loading', 'Now Loading{1}', [dots]);
@@ -455,22 +455,25 @@ class LoadingState extends MusicBeatState
 		}
 
 		#if cpp
-		// Build large chart caches while the loading screen is active, not in PlayState.create().
+		// Build large chart caches only while NoteForge is enabled.
 		chartReady = true;
-		if (adr.noteoptimiser.NoteOptimiser.hasPending())
+		if (ClientPrefs.data.enableNoteForge && adr.noteforge.NoteForge.hasPending())
 		{
 			chartReady = false;
 			sys.thread.Thread.create(() -> {
-				try adr.noteoptimiser.NoteOptimiser.buildPending() catch (e:Dynamic) trace('ADR editor chart prep failed: $e');
+				try adr.noteforge.NoteForge.buildPending() catch (e:Dynamic) trace('NoteForge editor chart prep failed: $e');
 				chartReady = true;
 			});
 		}
-		else if(Song.notesStripped && Song.chartPath != null)
+		else if (ClientPrefs.data.enableNoteForge && Song.chartPath != null
+			&& (Song.notesStripped || sys.FileSystem.exists(Song.chartPath)
+				|| (adr.noteforge.NoteForgePackedChart.isAdr(Song.chartPath)
+					&& sys.FileSystem.exists(adr.noteforge.NoteForgePackedChart.diskPath(Song.chartPath)))))
 		{
 			chartReady = false;
 			var path:String = Song.chartPath;
 			sys.thread.Thread.create(() -> {
-				try adr.noteoptimiser.NoteOptimiser.prepare(path) catch (e:Dynamic) trace('ADR chart prep failed: $e');
+				try adr.noteforge.NoteForge.prepare(path) catch (e:Dynamic) trace('NoteForge chart prep failed: $e');
 				chartReady = true;
 			});
 		}

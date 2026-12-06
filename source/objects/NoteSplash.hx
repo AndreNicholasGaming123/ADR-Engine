@@ -1,6 +1,7 @@
 package objects;
 
 import backend.animation.PsychAnimationController;
+import backend.ClientPrefs;
 import shaders.RGBPalette;
 import flixel.system.FlxAssets.FlxShader;
 
@@ -52,7 +53,8 @@ class NoteSplash extends FlxSprite
 		animation = new PsychAnimationController(this);
 
 		rgbShader = new PixelSplashShaderRef();
-		shader = rgbShader.shader;
+		// Keep the splash texture unshaded when note RGB shaders are disabled.
+		shader = (ClientPrefs.data.disableNoteShaders || (PlayState.SONG != null && PlayState.SONG.disableNoteRGB)) ? null : rgbShader.shader;
 
 		loadSplash(splash);
 	}
@@ -222,7 +224,7 @@ class NoteSplash extends FlxSprite
 		if (config.allowRGB)
 		{
 			Note.initializeGlobalRGBShader(noteData % Note.colArray.length);
-			if (inEditor || (note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB))
+			if (!ClientPrefs.data.disableNoteShaders && (inEditor || (note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB)))
 			{
 				tempShader = new RGBPalette();
 				// If Note RGB is enabled:

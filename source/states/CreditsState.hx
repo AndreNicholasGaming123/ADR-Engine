@@ -39,7 +39,7 @@ class CreditsState extends MusicBeatState
 
 		var defaultList:Array<Array<String>> = [ //Name - Icon name - Description - Link - BG Color
 			["ADR Engine: v0.0.1"],
-			["ADR Engine Core", "", "ADR gameplay, NoteOptimiser, chart-cache, optimization and video-rendering integration", "", "5843A8"],
+			["ADR Engine Core", "", "ADR gameplay, NoteForge, chart-cache, optimization and video-rendering integration", "", "5843A8"],
 			[""],
 			["Psych Engine Team"],
 			["Shadow Mario",		"shadowmario",		"Main Programmer and Head of Psych Engine",					"https://ko-fi.com/shadowmario",	"444444"],

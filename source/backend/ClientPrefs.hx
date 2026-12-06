@@ -5,6 +5,7 @@ import flixel.input.keyboard.FlxKey;
 import flixel.input.gamepad.FlxGamepadInputID;
 
 import states.TitleState;
+import adr.noteforge.NoteForgeConfig;
 
 // Add a variable here and it will get automatically saved
 @:structInit class SaveVariables {
@@ -20,6 +21,7 @@ import states.TitleState;
 	public var splashAlpha:Float = 0.6;
 	public var lowQuality:Bool = false;
 	public var shaders:Bool = true;
+	public var disableNoteShaders:Bool = false; // Controlled by manifest/Settings.json.
 	public var cacheOnGPU:Bool = #if !switch false #else true #end; // GPU Caching made by Raltyro
 	public var framerate:Int = 60;
 	public var camZooms:Bool = true;
@@ -78,17 +80,17 @@ import states.TitleState;
 	public var loadingScreen:Bool = true;
 	public var language:String = 'en-US';
 
-	// ADR Engine v0.0.1: large-chart NoteOptimiser controls.
+	// Runtime mirrors for NoteForge JSON settings. Tuning values are loaded from noteforge-settings.json; only the master switch and statistics toggle remain in the in-game menu.
+	public var enableNoteForge:Bool = true;
 	public var charsAndBG:Bool = true;
 	public var showNoteStats:Bool = false;
-	public var noteStackMerge:Float = 1.0;
+	public var noteForgeDensityPx:Float = 1.0;
 	public var noteDrawSkip:Float = 1.0;
 	public var noteStreamMode:String = 'Auto';
 	public var noteStreamAhead:Int = 8;
 	public var noteLoadThreads:Int = 0;
-	public var runSplitCharts:Bool = false;
-	public var noteOptimiserPreset:String = 'Optimized';
-	public var noteOptimiserXOffset:Float = 0.0;
+	public var jsonStreaming:Bool = false;
+	public var noteForgeLaneOffset:Float = 0.0;
 
 	// Score popup controls. The positive master toggle is the source of truth.
 	public var enablePopUpScore:Bool = true;
@@ -203,7 +205,8 @@ class ClientPrefs {
 		// Keep the legacy inverse field synchronized for backwards compatibility.
 		data.disablePopUpScore = !data.enablePopUpScore;
 		for (key in Reflect.fields(data))
-			Reflect.setField(FlxG.save.data, key, Reflect.field(data, key));
+			if (!NoteForgeConfig.isJsonSetting(key))
+				Reflect.setField(FlxG.save.data, key, Reflect.field(data, key));
 
 		#if ACHIEVEMENTS_ALLOWED Achievements.save(); #end
 		FlxG.save.flush();
@@ -220,14 +223,35 @@ class ClientPrefs {
 	public static function loadPrefs() {
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 
+		// An existing NoteForge JSON file is authoritative. Only import legacy
+		// FlxSave values once, when creating the JSON file for the first time.
+		var hasNoteForgeJson:Bool = NoteForgeConfig.exists();
 		for (key in Reflect.fields(data))
-			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
+			if (key != 'gameplaySettings'
+				&& (!hasNoteForgeJson || !NoteForgeConfig.isJsonSetting(key))
+				&& Reflect.hasField(FlxG.save.data, key))
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
+
+		if (!hasNoteForgeJson)
+		{
+			// Migrate PulseNote-era preference keys before seeding the JSON file.
+			if (!Reflect.hasField(FlxG.save.data, 'enableNoteForge') && Reflect.hasField(FlxG.save.data, 'enableADRPulseNote'))
+				data.enableNoteForge = FlxG.save.data.enableADRPulseNote;
+			if (!Reflect.hasField(FlxG.save.data, 'noteForgeDensityPx') && Reflect.hasField(FlxG.save.data, 'adrPulseNoteDensityPx'))
+				data.noteForgeDensityPx = FlxG.save.data.adrPulseNoteDensityPx;
+			if (!Reflect.hasField(FlxG.save.data, 'noteForgeLaneOffset') && Reflect.hasField(FlxG.save.data, 'adrPulseNoteLaneOffset'))
+				data.noteForgeLaneOffset = FlxG.save.data.adrPulseNoteLaneOffset;
+
+			// Migrate the legacy split-chart preference to JSON Streaming.
+			if (!Reflect.hasField(FlxG.save.data, 'jsonStreaming') && Reflect.hasField(FlxG.save.data, 'runSplitCharts'))
+				data.jsonStreaming = FlxG.save.data.runSplitCharts;
+		}
 
 		// Migrate the old inverse preference exactly once. New saves use enablePopUpScore.
 		if (!Reflect.hasField(FlxG.save.data, 'enablePopUpScore') && Reflect.hasField(FlxG.save.data, 'disablePopUpScore'))
 			data.enablePopUpScore = !data.disablePopUpScore;
 		data.disablePopUpScore = !data.enablePopUpScore;
+		NoteForgeConfig.load(data);
 		
 		if(Main.fpsVar != null)
 			Main.fpsVar.visible = data.showFPS;

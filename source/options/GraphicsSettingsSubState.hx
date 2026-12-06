@@ -39,6 +39,11 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		addOption(new Option('Disable Note Shaders',
+			'Disables RGB shaders on notes, hold notes, strum receptors, and note splashes. Notes use their original textures instead.',
+			'disableNoteShaders',
+			BOOL));
+
 		var option:Option = new Option('GPU Caching', //Name
 			"If checked, allows the GPU to be used for caching textures, decreasing RAM usage.\nDon't turn this on if you have a shitty Graphics Card.", //Description
 			'cacheOnGPU',

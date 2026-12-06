@@ -46,6 +46,8 @@ class ChartJsonStream
 	private var lookahead:Int = -2;
 	private var sidecarOutput:FileOutput = null;
 	private var sidecarOutputPath:String = null;
+	// Disabled NoteForge mode keeps note rows in normal sectionNotes arrays.
+	private var materializeNotesInMemory:Bool = false;
 	// Batch tiny record headers and note rows into large writes. This avoids
 	// per-byte File_Write_char calls for charts containing billions of notes.
 	private var sidecarWriteBuffer:Bytes = Bytes.alloc(1024 * 1024);
@@ -292,8 +294,13 @@ class ChartJsonStream
 	}
 
 	/** Parse song metadata and stream raw note rows into a temporary sidecar. */
-	public static function loadSong(path:String):Dynamic
+	public static function loadSong(path:String, ?materializeNotes:Bool = false):Dynamic
 	{
+		if (materializeNotes)
+		{
+			if (currentSidecarPath != null) discardPreparedReader(currentSidecarPath);
+			return loadSongMaterialized(path);
+		}
 		if (currentSidecarPath != null) discardPreparedReader(currentSidecarPath);
 		var reader:ChartJsonStream = null;
 		var outputPath:String = null;
@@ -519,6 +526,173 @@ class ChartJsonStream
 				try sys.FileSystem.deleteFile(outputPath) catch (cleanupError:Dynamic) {}
 			throw error;
 		}
+	}
+
+
+	/**
+	 * Parse a JSON/H-Slice split chart into ordinary Psych sectionNotes arrays.
+	 * This is intentionally used only when NoteForge is disabled: the standard
+	 * Note renderer needs the complete in-memory arrays rather than a sidecar.
+	 */
+	private static function loadSongMaterialized(path:String):Dynamic
+	{
+		var reader:ChartJsonStream = new ChartJsonStream(path);
+		reader.materializeNotesInMemory = true;
+		var song:Dynamic = null;
+		try
+		{
+			song = reader.parseRootSong();
+			reader.close();
+		}
+		catch (error:Dynamic)
+		{
+			try reader.close() catch (closeError:Dynamic) {}
+			throw error;
+		}
+
+		if (Reflect.field(song, '__hscBinarySplit') == true)
+		{
+			// The manifest contains section metadata; rebuild the ordinary row arrays
+			// by consuming the HSCB record stream directly.
+			var partCount:Int = Std.int(Reflect.field(song, '__hscBinaryPartCount'));
+			if (partCount < 1) throw 'Invalid H-Slice binary chart manifest: no data parts were recorded';
+			var base:String = Path.withoutExtension(path);
+			var firstPart:String = base + '.bin';
+			var additional:Array<String> = [];
+			for (partIndex in 2...(partCount + 1)) additional.push(base + '-' + partIndex + '.bin');
+			var binaryReader:ChartJsonStream = new ChartJsonStream(firstPart, additional, true);
+			try
+			{
+				var sections:Array<Dynamic> = cast Reflect.field(song, 'notes');
+				if (sections == null) throw 'H-Slice binary chart manifest has no section metadata';
+				for (section in sections)
+				{
+					if (section != null && Reflect.field(section, 'sectionNotes') == null)
+						Reflect.setField(section, 'sectionNotes', []);
+				}
+				while (true)
+				{
+					var record:Dynamic = binaryReader.readNextRecord();
+					if (record == null) break;
+					var sectionIndex:Int = Std.int(Reflect.field(record, 'sectionIndex'));
+					if (sectionIndex < 0 || sectionIndex >= sections.length)
+						throw 'H-Slice binary chart record references invalid section ' + sectionIndex;
+					var section:Dynamic = sections[sectionIndex];
+					if (section == null)
+					{
+						section = {sectionNotes: []};
+						sections[sectionIndex] = section;
+					}
+					var rows:Array<Dynamic> = cast Reflect.field(section, 'sectionNotes');
+					if (rows == null) { rows = []; Reflect.setField(section, 'sectionNotes', rows); }
+					rows.push(Reflect.field(record, 'row'));
+				}
+				Reflect.setField(song, 'notes', sections);
+			}
+			catch (error:Dynamic)
+			{
+				try binaryReader.close() catch (closeError:Dynamic) {}
+				throw error;
+			}
+			binaryReader.close();
+			return song;
+		}
+
+		var namedParts:Array<String> = resolveNamedMultipartParts(path);
+		if (namedParts != null && namedParts.length > 1)
+		{
+			var mergedSections:Array<Dynamic> = cast Reflect.field(song, 'notes');
+			if (mergedSections == null) throw 'Multipart chart has no notes/sections array: ' + path;
+			for (partNumber in 1...namedParts.length)
+			{
+				var partReader:ChartJsonStream = new ChartJsonStream(namedParts[partNumber]);
+				partReader.materializeNotesInMemory = true;
+				var partSong:Dynamic = null;
+				try
+				{
+					partSong = partReader.parseRootSong();
+					partReader.close();
+				}
+				catch (error:Dynamic)
+				{
+					try partReader.close() catch (closeError:Dynamic) {}
+					throw error;
+				}
+				var moreSections:Array<Dynamic> = cast Reflect.field(partSong, 'notes');
+				if (moreSections == null) throw 'Multipart chart part has no notes/sections array: ' + namedParts[partNumber];
+				for (section in moreSections) mergedSections.push(section);
+				appendEvents(song, partSong);
+			}
+			Reflect.setField(song, 'notes', mergedSections);
+			return song;
+		}
+
+		if (Reflect.field(song, '__hscSplitJson') == true)
+		{
+			var metadataSections:Array<Dynamic> = cast Reflect.field(song, '__hscSectionMetadata');
+			if (metadataSections == null) throw 'Split JSON chart is missing section metadata';
+			var fragments:Array<Dynamic> = cast Reflect.field(song, 'notes');
+			if (fragments == null) fragments = [];
+			var partIndex:Int = 2;
+			while (partIndex <= 100000)
+			{
+				var partPath:String = resolveNumberedJsonPart(path, partIndex);
+				if (partPath == null) break;
+				var partReader:ChartJsonStream = new ChartJsonStream(partPath);
+				partReader.materializeNotesInMemory = true;
+				var partSong:Dynamic = null;
+				try
+				{
+					partSong = partReader.parseRootSong();
+					partReader.close();
+				}
+				catch (error:Dynamic)
+				{
+					try partReader.close() catch (closeError:Dynamic) {}
+					throw error;
+				}
+				var moreFragments:Array<Dynamic> = cast Reflect.field(partSong, 'notes');
+				if (moreFragments != null)
+					for (fragment in moreFragments) fragments.push(fragment);
+				appendEvents(song, partSong);
+				partIndex++;
+			}
+
+			var rowsBySection:Map<Int, Array<Dynamic>> = new Map();
+			for (fragmentIndex in 0...fragments.length)
+			{
+				var fragment:Dynamic = fragments[fragmentIndex];
+				if (fragment == null) continue;
+				var rawIndex:Dynamic = Reflect.field(fragment, '__hscSectionIndex');
+				if (rawIndex == null) throw 'Split JSON chart fragment is missing its section index';
+				var sectionIndex:Int = Std.int(rawIndex);
+				if (sectionIndex < 0 || sectionIndex >= metadataSections.length)
+					throw 'Split JSON chart fragment references invalid section ' + sectionIndex;
+				var rows:Array<Dynamic> = rowsBySection.get(sectionIndex);
+				if (rows == null) { rows = []; rowsBySection.set(sectionIndex, rows); }
+				var fragmentRows:Array<Dynamic> = cast Reflect.field(fragment, 'sectionNotes');
+				if (fragmentRows != null) for (row in fragmentRows) rows.push(row);
+			}
+			for (sectionIndex in 0...metadataSections.length)
+			{
+				var section:Dynamic = metadataSections[sectionIndex];
+				if (section == null) { section = {}; metadataSections[sectionIndex] = section; }
+				var rows:Array<Dynamic> = rowsBySection.get(sectionIndex);
+				Reflect.setField(section, 'sectionNotes', rows == null ? [] : rows);
+			}
+			Reflect.setField(song, 'notes', metadataSections);
+		}
+		return song;
+	}
+
+	private static function appendEvents(target:Dynamic, source:Dynamic):Void
+	{
+		var moreEvents:Array<Dynamic> = null;
+		if (source != null) moreEvents = cast Reflect.field(source, 'events');
+		if (moreEvents == null || moreEvents.length == 0) return;
+		var events:Array<Dynamic> = cast Reflect.field(target, 'events');
+		if (events == null) { events = []; Reflect.setField(target, 'events', events); }
+		for (event in moreEvents) events.push(event);
 	}
 
 	private static function createSidecarPath():String
@@ -810,6 +984,11 @@ class ChartJsonStream
 		var song:Dynamic = findChartPayload(root, 0);
 		if (song == null)
 			throw 'Invalid chart JSON: no `notes` array was found. Root keys: ' + Reflect.fields(root).join(', ');
+		// Split-chart writers put manifest metadata inside the `song` wrapper while
+		// storing section fragments beside it. Inherit those fields onto the notes payload.
+		var wrapper:Dynamic = Reflect.field(root, 'song');
+		if (wrapper != null && song != wrapper && Reflect.isObject(wrapper) && !Std.isOfType(wrapper, Array))
+			inheritChartMetadata(wrapper, song);
 		return song;
 	}
 
@@ -900,7 +1079,9 @@ class ChartJsonStream
 		{
 			if (Reflect.hasField(child, field)) continue;
 			var item:Dynamic = Reflect.field(parent, field);
-			if (item == null || (!Reflect.isObject(item) && !Std.isOfType(item, Array)) || field.toLowerCase() == 'events')
+			// Keep H-Slice manifest arrays (notably __hscSectionMetadata) intact.
+			if (StringTools.startsWith(field.toLowerCase(), '__hsc')
+				|| item == null || (!Reflect.isObject(item) && !Std.isOfType(item, Array)) || field.toLowerCase() == 'events')
 				Reflect.setField(child, field, item);
 		}
 	}
@@ -1005,6 +1186,7 @@ class ChartJsonStream
 	/** Copy each note row directly to disk; never keep the section array in RAM. */
 	private function streamSectionNotes(sectionIndex:Int):Dynamic
 	{
+		if (materializeNotesInMemory) return parseGenericArray();
 		skipWhitespace();
 		if (peekByte() != 91) return parseValue();
 		expect(91);

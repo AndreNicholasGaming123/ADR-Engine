@@ -1,0 +1,11 @@
+{
+	"version": 1,
+	"charactersAndBackground": true,
+	"laneDensityCompactionPx": 1.0,
+	"noteDrawSkip": 1.0,
+	"noteLaneXOffset": 0.0,
+	"noteStreaming": "Auto",
+	"streamAheadSeconds": 8,
+	"chartLoadThreads": 0,
+	"jsonStreaming": false
+}

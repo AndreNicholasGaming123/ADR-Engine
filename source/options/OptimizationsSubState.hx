@@ -1,136 +1,18 @@
 package options;
 
-import backend.ClientPrefs;
-
 class OptimizationsSubState extends BaseOptionsMenu
 {
-	private var presetOption:Option = null;
-	private var applyingPreset:Bool = false;
-
-	override public function addOption(option:Option):Option
-	{
-		var result:Option = super.addOption(option);
-		if(presetOption != null && option != presetOption)
-		{
-			var previousChange:Void->Void = option.onChange;
-			option.onChange = function():Void
-			{
-				if(previousChange != null) previousChange();
-				markPresetCustom();
-			};
-		}
-		return result;
-	}
-
-	private function markPresetCustom():Void
-	{
-		if(applyingPreset || presetOption == null) return;
-		presetOption.setValue('Custom');
-		presetOption.curOption = presetOption.options.indexOf('Custom');
-		refreshOptionValues();
-	}
-
-	private function applyPerformancePreset(name:String):Void
-	{
-		if(name == 'Custom') return;
-		applyingPreset = true;
-		var data = ClientPrefs.data;
-		switch(name)
-		{
-			case 'Default':
-				data.noteStackMerge = 0;
-				data.noteDrawSkip = 0;
-				data.noteStreamMode = 'Off';
-				data.noteStreamAhead = 8;
-				data.noteLoadThreads = 0;
-			case 'Maximum Performance':
-				data.noteStackMerge = 2.5;
-				data.noteDrawSkip = 2;
-				data.noteStreamMode = 'On';
-				data.noteStreamAhead = 16;
-				data.noteLoadThreads = 0;
-			default: // Optimized
-				data.noteStackMerge = 1;
-				data.noteDrawSkip = 1;
-				data.noteStreamMode = 'Auto';
-				data.noteStreamAhead = 8;
-				data.noteLoadThreads = 0;
-		}
-		applyingPreset = false;
-		refreshOptionValues();
-	}
-
 	public function new()
 	{
 		title = 'Optimizations';
-		rpcTitle = 'ADR Optimizations';
+		rpcTitle = 'NoteForge Optimizations';
 
-		// A profile only changes controls that exist in this NoteOptimiser build.
-		presetOption = new Option('Performance Preset',
-			'Choose Default, Optimized, or Maximum Performance settings for NoteOptimiser. Manual edits to individual settings switch this to Custom.',
-			'noteOptimiserPreset', STRING, ['Default', 'Optimized', 'Maximum Performance', 'Custom']);
-		presetOption.onChange = function():Void applyPerformancePreset(Std.string(presetOption.getValue()));
-		addOption(presetOption);
+		// Master switch: when off, gameplay uses the standard Psych note renderer.
+		addOption(new Option('Enable NoteForge (Note Optimizer)',
+			'Uses NoteForge for optimized note rendering, chart caching and streaming. Turn this off to completely bypass NoteForge and use the standard Psych Engine note renderer with full note arrays.',
+			'enableNoteForge', BOOL));
 
-		// NoteOptimiser / chart cache controls.
-		addOption(new Option('Characters & Background',
-			'Hides the stage and characters during gameplay. Note judgement and game logic continue normally.',
-			'charsAndBG', BOOL));
-
-		var merge:Option = new Option('Note Stack Merge',
-			'Merges nearby notes in the same lane while drawing. Higher values can reduce draw work on dense charts; 0 disables merging.',
-			'noteStackMerge', FLOAT);
-		merge.displayFormat = '%vpx';
-		merge.scrollSpeed = 5;
-		merge.minValue = 0;
-		merge.maxValue = 10;
-		merge.changeValue = 0.01;
-		merge.decimals = 2;
-		addOption(merge);
-
-		var skip:Option = new Option('Note Draw Skip',
-			'Skips drawing notes that are too close together on screen. 0 draws every note.',
-			'noteDrawSkip', FLOAT);
-		skip.displayFormat = '%vpx';
-		skip.scrollSpeed = 2;
-		skip.minValue = 0;
-		skip.maxValue = 4;
-		skip.changeValue = 0.25;
-		skip.decimals = 2;
-		addOption(skip);
-
-		var laneOffset:Option = new Option('Note Lane X Offset',
-			'Fine-adjust NoteOptimiser lanes horizontally to line up with the animated StrumNote receptors. 0 uses Psych Engine 1.0 positions exactly.',
-			'noteOptimiserXOffset', FLOAT);
-		laneOffset.displayFormat = '%vpx';
-		laneOffset.minValue = -16;
-		laneOffset.maxValue = 16;
-		laneOffset.changeValue = 0.5;
-		laneOffset.decimals = 1;
-		addOption(laneOffset);
-
-		addOption(new Option('Note Streaming',
-			'Loads distant chart blocks in the background. Auto enables streaming for multi-block charts.',
-			'noteStreamMode', STRING, ['Auto', 'On', 'Off']));
-
-		var ahead:Option = new Option('Stream Ahead',
-			'How many seconds of notes to keep ready ahead of playback.',
-			'noteStreamAhead', INT);
-		ahead.minValue = 3;
-		ahead.maxValue = 30;
-		ahead.displayFormat = '%vs';
-		addOption(ahead);
-
-		var threads:Option = new Option('Chart Load Threads',
-			'Worker threads used to build the note cache. 0 chooses a value from the available CPU count.',
-			'noteLoadThreads', INT);
-		threads.minValue = 0;
-		threads.maxValue = 16;
-		addOption(threads);
-
-		addOption(new Option('Run Split Charts / JSON Streaming',
-			'Loads numbered JSON chart parts as one logical chart, then lets NoteOptimiser cache and stream the resulting note blocks. The files must follow the supported split-chart naming convention.',
-			'runSplitCharts', BOOL));
+		// The remaining NoteForge tuning values are read exclusively from noteforge-settings.json.
 
 		addOption(new Option('Show Note Statistics',
 			'Shows rendered/skipped note counts, cache timing and streaming status at the bottom of gameplay. Memory usage is shown separately at the bottom edge of the FPS overlay.',

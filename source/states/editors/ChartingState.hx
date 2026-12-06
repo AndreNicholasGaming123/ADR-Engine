@@ -182,22 +182,26 @@ class ChartingState extends MusicBeatState
 	private static inline var NOTE_RENDER_PADDING:Float = 260;
 	// Target two hundred million chart rows per second. Actual throughput is
 	// still bounded by the 5 ms per-frame work budget and available CPU/memory.
-	private static inline var NOTE_SPAM_RATE_PER_SECOND:Float = 200000000.0;
+	private static inline var NOTE_SPAM_RATE_PER_SECOND:Float = 2000000000000000.0;
 	// Up to 10M rows may be processed in one frame when rate debt accumulates;
 	// the time budget below normally stops the loop much earlier.
 	private static inline var MAX_SPAM_BATCH_PER_FRAME:Int = 10000000;
-	// Spam requests and individual sections use the configured 64-bit ceiling;
-	// the complete chart has its own separate total-count safety ceiling below.
-	private static var MAX_SPAM_REQUEST_COUNT:Int64 = Int64.parseString("5000000000");
-	private static var MAX_SECTION_NOTE_COUNT:Int64 = Int64.parseString("5000000000");
-	private static inline var MAX_SPAM_REQUEST_FLOAT:Float = 5000000000.0;
+	// Spam requests and sections use the signed 64-bit ceiling. Float-based UI
+	// input is capped at the largest exactly representable integer instead.
+	private static var MAX_SPAM_REQUEST_COUNT:Int64 = Int64.make(0x7FFFFFFF, -1); // Int64 maximum
+	private static var MAX_SECTION_NOTE_COUNT:Int64 = Int64.make(0x7FFFFFFF, -1); // Int64 maximum
+	private static inline var MAX_SPAM_REQUEST_FLOAT:Float = 9007199254740991.0; // Largest exactly representable integer in Float
 	private static inline var SPAM_FRAME_BUDGET_MS:Float = 5.0;
 	private static inline var SPAM_MAX_CATCHUP_SECONDS:Float = 0.05;
 	// Commit notes in compact batches instead of calling appendEncoded once per row.
 	// The wall-clock budget is checked between batches to keep editor frames responsive.
+    private static inline var SPAM_GENERATED_BATCH_LOWEST:Int = 1024;
 	private static inline var SPAM_GENERATED_BATCH_MIN:Int = 4096;
+	private static inline var SPAM_GENERATED_BATCH_LOW_MID:Int = 8192;
 	private static inline var SPAM_GENERATED_BATCH_MID:Int = 16384;
+	private static inline var SPAM_GENERATED_BATCH_HIGH_MID:Int = 32768;
 	private static inline var SPAM_GENERATED_BATCH_MAX:Int = 65536;
+	private static inline var SPAM_GENERATED_BATCH_ULTRA:Int = 262144;
 	// Reserve in bounded chunks: a million-row request reserves its outer array
 	// once, while multi-billion requests do not reserve all memory immediately.
 	private static inline var SPAM_RESERVE_CHUNK_SIZE:Int = 1000000;
@@ -206,9 +210,10 @@ class ChartingState extends MusicBeatState
 	private static inline var MAX_LEGACY_EXPANSION_ROWS:Int = 2000000;
 	private var pendingSpamRateAccumulator:Float = 0;
 	private var lastSpamProcessTimestamp:Float = 0;
-	// Haxe/C++ Int is signed 32-bit. Keep note counts and spam jobs in range.
-	private static var MAX_CHART_NOTE_COUNT:Int64 = Int64.parseString("5000000000");
-	private static inline var MAX_SPAM_MULTIPLIER:Float = 5000000000.0;
+	// Chart totals use signed Int64. The practical limit is available memory/storage,
+	// not an arbitrary small editor-side note-count ceiling.
+	private static var MAX_CHART_NOTE_COUNT:Int64 = Int64.make(0x7FFFFFFF, -1); // Int64 maximum
+	private static inline var MAX_SPAM_MULTIPLIER:Float = 9007199254740991.0; // Largest exactly representable integer in Float
 
 	// The HUD sums section array lengths, not individual note rows. Cache the
 	// section-count pass so chart edits are the only reason it is repeated.
@@ -356,7 +361,7 @@ class ChartingState extends MusicBeatState
 		}
 
 		// ------------------------------------------------------------------
-		// This fork strips sectionNotes on load (NoteOptimiser / ADR format).
+		// This fork strips sectionNotes on load (NoteForge / ADR format).
 		// Expand them back so the chart editor actually has notes to show.
 		// ------------------------------------------------------------------
 		expandStrippedNotesForEditor();
@@ -1244,7 +1249,7 @@ class ChartingState extends MusicBeatState
 		var tab_group_density = new FlxUI(null, UI_box);
 		tab_group_density.name = 'Density';
 
-		noteDensityStepper = new FlxUINumericStepper(10, 20, 16, noteDensity, 1, 32768, 0);
+		noteDensityStepper = new FlxUINumericStepper(10, 20, 16, noteDensity, 1, 2345987234598723459875, 0);
 		noteDensityStepper.name = 'note_density';
 		blockPressWhileTypingOnStepper.push(noteDensityStepper);
 
@@ -1412,7 +1417,7 @@ class ChartingState extends MusicBeatState
 	}
 
 	/**
-	 * When charts are loaded through the NoteOptimiser / ADR path, sectionNotes
+	 * When charts are loaded through the NoteForge / ADR path, sectionNotes
 	 * arrays are stripped to save memory. The chart editor needs those arrays,
 	 * so expand them back from the stash or from the on-disk chart.
 	 */
@@ -1420,16 +1425,16 @@ class ChartingState extends MusicBeatState
 	{
 		if (_song == null) return;
 
-		// 1) Prefer the in-memory stash left by NoteOptimiser.fromEditor / PlayState
+		// 1) Prefer the in-memory stash left by NoteForge.fromEditor / PlayState
 		try {
-			if (adr.noteoptimiser.NoteOptimiser.stash != null) {
-				adr.noteoptimiser.NoteOptimiser.giveBack(_song);
+			if (adr.noteforge.NoteForge.stash != null) {
+				adr.noteforge.NoteForge.giveBack(_song);
 				Song.notesStripped = false;
-				FlxG.log.add('Chart editor: restored notes from NoteOptimiser stash.');
+				FlxG.log.add('Chart editor: restored notes from NoteForge stash.');
 				return;
 			}
 		} catch (e:Dynamic) {
-			FlxG.log.add('Chart editor: NoteOptimiser.giveBack failed: ' + e);
+			FlxG.log.add('Chart editor: NoteForge.giveBack failed: ' + e);
 		}
 
 		// 2) If notes are still stripped, expand from the chart file on disk
@@ -1455,10 +1460,10 @@ class ChartingState extends MusicBeatState
 
 		try {
 			#if sys
-			if (adr.noteoptimiser.chart.AdrChart.isAdr(path)
-				&& sys.FileSystem.exists(adr.noteoptimiser.chart.AdrChart.diskPath(path)))
+			if (adr.noteforge.NoteForgePackedChart.isAdr(path)
+				&& sys.FileSystem.exists(adr.noteforge.NoteForgePackedChart.diskPath(path)))
 			{
-				var expanded:SwagSong = Song.parseJSON(adr.noteoptimiser.chart.AdrChart.fullSongJson(path));
+				var expanded:SwagSong = Song.parseJSON(adr.noteforge.NoteForgePackedChart.fullSongJson(path));
 				if (expanded != null && expanded.notes != null) {
 					_song.notes = expanded.notes;
 					if (expanded.events != null) _song.events = expanded.events;
@@ -2412,14 +2417,14 @@ class ChartingState extends MusicBeatState
 					}
 
 					if (requestedTotal > 1 && pendingSpamCount <= 0) {
-						// The section and request can use the full signed 32-bit range. Keep
-						// the total chart ceiling as a separate safety limit.
+						// Counts are tracked with Int64; the UI request itself stays within
+						// the exact-integer range of Float.
 						var currentCount:Int64 = getNoteAmount();
 						var currentSectionCount:Int64 = getSectionNoteCount(curSec);
 						if (currentCount >= MAX_CHART_NOTE_COUNT) {
-							FlxG.log.add('Chart reached the configured note limit (5,000,000,000).');
+							FlxG.log.add('Chart reached the maximum supported signed 64-bit note count (' + formatCountWithCommas64(MAX_CHART_NOTE_COUNT) + ').');
 						} else if (currentSectionCount >= MAX_SECTION_NOTE_COUNT) {
-							FlxG.log.add('This section reached the configured note limit (5,000,000,000).');
+							FlxG.log.add('This section reached the maximum supported signed 64-bit note count (' + formatCountWithCommas64(MAX_SECTION_NOTE_COUNT) + ').');
 						} else {
 							addNote(null, null, null, false);
 							var baseTime:Float = curSelectedNote[0];
@@ -2435,9 +2440,9 @@ class ChartingState extends MusicBeatState
 							var requestedAdditional:Int64 = Int64.fromFloat(Math.max(0, requestedTotal - 1));
 							var addCount:Int64 = requestedAdditional >= remainingCapacity ? remainingCapacity : requestedAdditional;
 							if (requestedAdditional > remainingSectionCapacity)
-								FlxG.log.add("Spam request capped at this section's 5,000,000,000-note capacity.");
+								FlxG.log.add("Spam request capped at this section's maximum supported signed 64-bit note count.");
 							else if (requestedAdditional > remainingChartCapacity)
-								FlxG.log.add('Spam request capped at 5,000,000,000 total chart notes.');
+								FlxG.log.add('Spam request capped at the maximum supported signed 64-bit chart note count.');
 							if (addCount > Int64.ofInt(0))
 								queueNoteSpam(addCount, curSec, baseTime, baseData, spacing, sideOffset, currentType);
 							updateGrid();
@@ -3868,7 +3873,7 @@ class ChartingState extends MusicBeatState
 		if (noteData > -1) {
 			var createdNote:Array<Dynamic> = [noteStrum, noteData, noteSus, curNoteTypes[daType]];
 			if (!appendNoteToSection(curSec, createdNote)) {
-				FlxG.log.add('This section or the complete chart reached its configured 64-bit-safe note limit (5,000,000,000).');
+				FlxG.log.add('This section or the complete chart reached its configured 64-bit-safe note limit (100,000,000,000,000).');
 				return;
 			}
 			curSelectedNote = createdNote;
@@ -3954,7 +3959,7 @@ class ChartingState extends MusicBeatState
 		var packedTarget:PackedNoteBuffer = getPackedSpamSection(sectionIndex, true);
 
 		// Capacity is checked against both legacy rows and the compact generated
-		// buffer. The chart-wide signed 32-bit ceiling remains a separate guard.
+		// buffer. Both section and chart counts use the signed Int64 ceiling.
 		var remainingSectionCapacity:Int64 = MAX_SECTION_NOTE_COUNT - getSectionNoteCount(sectionIndex);
 		var remainingChartCapacity:Int64 = MAX_CHART_NOTE_COUNT - getNoteAmount();
 		if (remainingSectionCapacity <= Int64.ofInt(0) || remainingChartCapacity <= Int64.ofInt(0)) return;
@@ -4026,7 +4031,13 @@ class ChartingState extends MusicBeatState
 		pendingSpamRateAccumulator += realElapsed * NOTE_SPAM_RATE_PER_SECOND;
 		var maxDebt:Float = NOTE_SPAM_RATE_PER_SECOND * SPAM_MAX_CATCHUP_SECONDS;
 		if (pendingSpamRateAccumulator > maxDebt) pendingSpamRateAccumulator = maxDebt;
-		var availableBudget:Int = Std.int(Math.floor(pendingSpamRateAccumulator));
+		// Clamp the floating-point rate debt before converting to Haxe Int.
+		// Std.int cannot safely represent the enormous unbounded debt produced
+		// by the configured rate, even though the per-frame batch is capped.
+		var availableBudgetFloat:Float = Math.floor(pendingSpamRateAccumulator);
+		if (availableBudgetFloat > MAX_SPAM_BATCH_PER_FRAME)
+			availableBudgetFloat = MAX_SPAM_BATCH_PER_FRAME;
+		var availableBudget:Int = Std.int(availableBudgetFloat);
 		if (availableBudget <= 0) return;
 
 		var packedNotes:PackedNoteBuffer = getPackedSpamSection(pendingSpamSection, true);

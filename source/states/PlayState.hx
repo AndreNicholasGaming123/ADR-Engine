@@ -195,7 +195,7 @@ class PlayState extends MusicBeatState
 
 	public var gfSpeed:Int = 1;
 	public var health(default, set):Float = 1;
-	public var combo:Float = 0;
+	public var combo:Int = 0;
 	// Running count used only by the optional combined opponent + player popup.
 	public var popupNoteCount:Float = 0.0;
 	// Optimized hits defer the combined number sprite until chart stats refresh.
@@ -223,7 +223,7 @@ class PlayState extends MusicBeatState
 	public var instakillOnMiss:Bool = false;
 	public var cpuControlled:Bool = false;
 	#if cpp
-	public var noteOptimiser:adr.noteoptimiser.NoteOptimiser = null;
+	public var noteForge:adr.noteforge.NoteForge = null;
 	private var adrGCTimer:Float = 0;
 	#end
 	// Defer depth sorting until followStrumNote has finalized this frame's Y positions.
@@ -549,46 +549,76 @@ class PlayState extends MusicBeatState
 		}
 
 		#if cpp
-		// Prefer ADR's cached NoteOptimiser for charts whose note arrays were stripped at load.
-		var fromEditor:Bool = adr.noteoptimiser.NoteOptimiser.memEntry != null;
-		if(fromEditor || (Song.notesStripped && Song.chartPath != null))
+		if (ClientPrefs.data.enableNoteForge)
 		{
-			try
+			// NoteForge can also be enabled after a chart was initially loaded in standard mode.
+			var fromEditor:Bool = adr.noteforge.NoteForge.memEntry != null;
+			var chartFileAvailable:Bool = false;
+			if (Song.chartPath != null)
 			{
-				noteOptimiser = new adr.noteoptimiser.NoteOptimiser(this, fromEditor ? null : Song.chartPath);
-				// Keep the normal animated receptors as an independent layer beneath
-				// the NoteOptimiser quads. Scrolling notes intentionally overlap them.
-				noteOptimiser.layer.showStrums = false;
-				strumLineNotes.visible = true;
+				chartFileAvailable = sys.FileSystem.exists(Song.chartPath);
+				if (!chartFileAvailable && adr.noteforge.NoteForgePackedChart.isAdr(Song.chartPath))
+					chartFileAvailable = sys.FileSystem.exists(adr.noteforge.NoteForgePackedChart.diskPath(Song.chartPath));
 			}
-			catch(e:Dynamic)
+			if (fromEditor || (Song.notesStripped && Song.chartPath != null) || chartFileAvailable)
 			{
-				trace('ADR NoteOptimiser cache failed: $e');
-				addTextToDebug('ADR NoteOptimiser failed; falling back to standard notes: $e', FlxColor.RED);
-				noteOptimiser = null;
-				if(adr.noteoptimiser.NoteOptimiser.stash != null)
-					adr.noteoptimiser.NoteOptimiser.giveBack(SONG);
-				else if(adr.noteoptimiser.chart.AdrChart.isAdr(Song.chartPath) && sys.FileSystem.exists(adr.noteoptimiser.chart.AdrChart.diskPath(Song.chartPath)))
+				try
 				{
-					// Keep special/custom note behavior by expanding the packed file only on fallback.
-					SONG = Song.parseJSON(adr.noteoptimiser.chart.AdrChart.fullSongJson(Song.chartPath));
-					Song.notesStripped = false;
+					noteForge = new adr.noteforge.NoteForge(this, fromEditor ? null : Song.chartPath);
+					// Keep the normal animated receptors as an independent layer beneath
+					// the NoteForge quads. Scrolling notes intentionally overlap them.
+					noteForge.layer.showStrums = false;
+					strumLineNotes.visible = true;
+					// If NoteForge was enabled after standard loading, release the duplicate note arrays.
+					if (!fromEditor && !Song.notesStripped && SONG != null && SONG.notes != null)
+					{
+						for (section in SONG.notes) if (section != null) section.sectionNotes = [];
+						Song.notesStripped = true;
+					}
 				}
-				else if(!adr.noteoptimiser.chart.AdrChart.isAdr(Song.chartPath) && sys.FileSystem.exists(Song.chartPath))
+				catch (e:Dynamic)
 				{
-					SONG.notes = Song.parseJSON(sys.io.File.getContent(Song.chartPath)).notes;
-					Song.notesStripped = false;
+					trace('NoteForge cache failed: $e');
+					addTextToDebug('NoteForge failed; falling back to standard notes: $e', FlxColor.RED);
+					noteForge = null;
+					if (adr.noteforge.NoteForge.stash != null)
+						adr.noteforge.NoteForge.giveBack(SONG);
+					else if (Song.notesStripped)
+					{
+						try
+						{
+							SONG = Song.restoreStrippedNotes(SONG);
+						}
+						catch (restoreError:Dynamic)
+						{
+							trace('NoteForge fallback could not restore standard notes: $restoreError');
+							addTextToDebug('NoteForge fallback could not restore standard notes: $restoreError', FlxColor.RED);
+						}
+					}
+				}
+			}
+			if (noteForge == null && adr.noteforge.NoteForge.stash != null)
+				adr.noteforge.NoteForge.giveBack(SONG);
+		}
+		else
+		{
+			if (adr.noteforge.NoteForge.stash != null)
+				adr.noteforge.NoteForge.giveBack(SONG);
+			if (Song.notesStripped)
+			{
+				try SONG = Song.restoreStrippedNotes(SONG) catch (e:Dynamic)
+				{
+					trace('Could not restore chart notes after disabling NoteForge: $e');
+					addTextToDebug('Could not restore chart notes after disabling NoteForge: $e', FlxColor.RED);
 				}
 			}
 		}
-		if(noteOptimiser == null && adr.noteoptimiser.NoteOptimiser.stash != null)
-			adr.noteoptimiser.NoteOptimiser.giveBack(SONG);
 		#end
 
 		generateSong();
 
 		// Root-level draw order: strumLineNotes (animated receptors) ->
-		// noteGroup (scrolling notes / NoteOptimiser) -> grpNoteSplashes -> uiGroup.
+		// noteGroup (scrolling notes / NoteForge) -> grpNoteSplashes -> uiGroup.
 		// Later siblings draw in front, so scrolling notes cover the receptor sprites.
 
 		camFollow = new FlxObject();
@@ -638,7 +668,7 @@ class PlayState extends MusicBeatState
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		uiGroup.add(scoreTxt);
 		#if cpp
-		if(noteOptimiser != null) maxScore = noteOptimiser.store.chartNoteCount * 350;
+		if(noteForge != null) maxScore = noteForge.store.chartNoteCount * 350;
 		#end
 		updateScoreText();
 
@@ -718,7 +748,7 @@ class PlayState extends MusicBeatState
 
 		stagesFunc(function(stage:BaseStage) stage.createPost());
 		#if cpp
-		if(noteOptimiser != null) noteOptimiser.setupVars();
+		if(noteForge != null) noteForge.setupVars();
 		#end
 		callOnScripts('onCreatePost');
 		
@@ -1193,7 +1223,7 @@ class PlayState extends MusicBeatState
 	public function clearNotesBefore(time:Float)
 	{
 		#if cpp
-		if(noteOptimiser != null) noteOptimiser.skipTo(time + 350);
+		if(noteForge != null) noteForge.skipTo(time + 350);
 		#end
 		var i:Int = unspawnNotes.length - 1;
 		while (i >= 0) {
@@ -1483,11 +1513,11 @@ class PlayState extends MusicBeatState
 		FlxG.sound.list.add(inst);
 
 		// The standard Note-object renderer is only the compatibility fallback.
-		// NoteOptimiser owns chart-note rendering whenever it is active, so do not
+		// NoteForge owns chart-note rendering whenever it is active, so do not
 		// attach a second note group to the display list.
 		notes = new FlxTypedGroup<Note>();
 		#if cpp
-		if (noteOptimiser == null) noteGroup.add(notes);
+		if (noteForge == null) noteGroup.add(notes);
 		#else
 		noteGroup.add(notes);
 		#end
@@ -1514,10 +1544,10 @@ class PlayState extends MusicBeatState
 		var ghostNotesCaught:Int = 0;
 		var daBpm:Float = Conductor.bpm;
 	
-		// Do not build legacy Note/sustain sprites when NoteOptimiser is active.
-		// Its packed NoteStore is the single source of scrolling chart notes.
+		// Do not build legacy Note/sustain sprites when NoteForge is active.
+		// Its packed NoteForgeStore is the single source of scrolling chart notes.
 		#if cpp
-		if (noteOptimiser == null)
+		if (noteForge == null)
 		{
 		#end
 		for (section in sectionsData)
@@ -2187,8 +2217,8 @@ class PlayState extends MusicBeatState
 		#end
 
 		#if cpp
-		if(noteOptimiser != null && !paused) noteOptimiser.update(elapsed, Conductor.songPosition);
-		else if(noteOptimiser == null && !paused) updateNoteNPS();
+		if(noteForge != null && !paused) noteForge.update(elapsed, Conductor.songPosition);
+		else if(noteForge == null && !paused) updateNoteNPS();
 		#else
 		if(!paused) updateNoteNPS();
 		#end
@@ -3035,13 +3065,13 @@ class PlayState extends MusicBeatState
 	{
 		// Optimized NoteField stats refresh after hit processing. Defer only the combined
 		// number glyph until that refresh so it uses the exact same total as ScoreTxt.
-		var deferCombinedNumber:Bool = ClientPrefs.data.countBothNumbers && noteOptimiser != null;
+		var deferCombinedNumber:Bool = ClientPrefs.data.countBothNumbers && noteForge != null;
 		if (deferCombinedNumber) pendingCombinedCountPopup = true;
 
 		// popUpScore is reached for successful player note heads in both the normal
 		// and optimized input paths. Track them even while the display option is off.
 		// The optimized path passes note == null, so record that head immediately:
-		// its popup runs before NoteOptimiser.stats() refreshes chart-time counts.
+		// its popup runs before NoteForge.stats() refreshes chart-time counts.
 		if ((note == null || !note.isSustainNote) && popupNoteCount < 9007199254740991.0)
 		{
 			popupNoteCount++;
@@ -3239,7 +3269,7 @@ class PlayState extends MusicBeatState
 		else
 		{
 			#if cpp
-			var fieldHandled:Bool = noteOptimiser != null && noteOptimiser.press(key, Conductor.songPosition);
+			var fieldHandled:Bool = noteForge != null && noteForge.press(key, Conductor.songPosition);
 			#else
 			var fieldHandled:Bool = false;
 			#end
@@ -3265,7 +3295,7 @@ class PlayState extends MusicBeatState
 		{
 			if(optimiserHit)
 			{
-				// NoteOptimiser does not create Note objects, so trigger the same
+				// NoteForge does not create Note objects, so trigger the same
 				// animated receptor confirmation that goodNoteHit normally performs.
 				spr.playAnim('confirm', true);
 				spr.resetAnim = Conductor.stepCrochet * 1.25 / 1000 / playbackRate;
@@ -3455,7 +3485,7 @@ class PlayState extends MusicBeatState
 			doDeathCheck(true);
 		}
 
-		var lastCombo:Float = combo;
+		var lastCombo:Int = combo;
 		combo = 0;
 
 		if(note != null && !note.isSustainNote)
@@ -3671,8 +3701,8 @@ class PlayState extends MusicBeatState
 		stopGameRenderer();
 		#end
 		#if cpp
-		if(noteOptimiser != null) noteOptimiser.destroy();
-		noteOptimiser = null;
+		if(noteForge != null) noteForge.destroy();
+		noteForge = null;
 		#end
 		if (psychlua.CustomSubstate.instance != null)
 		{

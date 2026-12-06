@@ -131,9 +131,9 @@ class Song
 	{
 		if(folder == null) folder = jsonInput;
 		#if cpp
-		adr.noteoptimiser.NoteOptimiser.giveBack(null);
+		adr.noteforge.NoteForge.giveBack(null);
 		#end
-		skipNotes = true;
+		skipNotes = ClientPrefs.data.enableNoteForge;
 		PlayState.SONG = getChart(jsonInput, folder);
 		skipNotes = false;
 		notesStripped = _stripped;
@@ -176,24 +176,31 @@ class Song
 			var part:String = firstPart(Paths.getPath('data/$formattedFolder'));
 			if(part != null)
 			{
-				if(adr.noteoptimiser.chart.AdrChart.isAdr(part)) packed = part;
+				if(adr.noteforge.NoteForgePackedChart.isAdr(part)) packed = part;
 				else _lastPath = part;
 			}
 		}
 		if(packed != null)
 		{
-			// Native ADR bundles are preferred over raw JSON.
+			// Packed bundles use the streaming metadata path only while NoteForge is enabled.
 			_lastPath = packed;
-			rawData = adr.noteoptimiser.chart.AdrChart.songJson(packed);
-			_stripped = true;
+			if (ClientPrefs.data.enableNoteForge)
+			{
+				rawData = adr.noteforge.NoteForgePackedChart.songJson(packed);
+				_stripped = true;
+			}
+			else
+			{
+				rawData = adr.noteforge.NoteForgePackedChart.fullSongJson(packed);
+				_stripped = false;
+			}
 		}
 		#if sys
-		else if(ChartJsonStream.isSplitChart(_lastPath))
+		else if(ChartJsonStream.isSplitChart(_lastPath) || ChartJsonStream.hasNamedMultipartParts(_lastPath))
 		{
-			// Split charts are parsed into section metadata plus a disk-backed note stream.
-			// The editor/NoteOptimiser consumes the prepared stream without building a giant JSON object graph.
-			var streamedSong:Dynamic = ChartJsonStream.loadSong(_lastPath);
-			_stripped = true;
+			// NoteForge uses a disk-backed stream; disabled mode reconstructs ordinary note arrays.
+			var streamedSong:Dynamic = ChartJsonStream.loadSong(_lastPath, !ClientPrefs.data.enableNoteForge);
+			_stripped = ClientPrefs.data.enableNoteForge;
 			return fromObject({song: streamedSong}, jsonInput);
 		}
 		#end
@@ -222,7 +229,7 @@ class Song
 		var bestNum:Int = 0x7fffffff;
 		for(n in FileSystem.readDirectory(dir))
 		{
-			if(!adr.noteoptimiser.chart.ChartLoader.isChart(n) || n.toLowerCase().startsWith('dialogue')) continue;
+			if(!adr.noteforge.NoteForgeChartLoader.isChart(n) || n.toLowerCase().startsWith('dialogue')) continue;
 			var base:String = haxe.io.Path.withoutExtension(n);
 			var num:Null<Int> = Std.parseInt(base.substr(base.lastIndexOf('-') + 1));
 			if(num == null) num = 0x7ffffffe;
@@ -248,7 +255,7 @@ class Song
 		return null;
 	}
 
-	// skip every sectionNotes array, the NoteOptimiser reads notes itself
+	// skip every sectionNotes array, the NoteForge reads notes itself
 	// otherwise ram goes boom on million note charts
 	public static function readWithoutNotes(path:String):String
 	{
@@ -310,6 +317,39 @@ class Song
 		return out.getBytes().toString();
 	}
 	#end
+
+
+	/** Rebuild stripped chart rows when the standard Psych renderer is selected. */
+	public static function restoreStrippedNotes(song:SwagSong):SwagSong
+	{
+		if (!notesStripped || song == null) return song;
+		#if cpp
+		if (chartPath == null || chartPath.length == 0)
+			throw 'Cannot disable NoteForge for this chart: its source path is unavailable';
+		if (adr.noteforge.NoteForgePackedChart.isAdr(chartPath))
+		{
+			var packedPath:String = adr.noteforge.NoteForgePackedChart.diskPath(chartPath);
+			if (!FileSystem.exists(packedPath)) throw 'Packed chart source is missing: ' + packedPath;
+			song = parseJSON(adr.noteforge.NoteForgePackedChart.fullSongJson(chartPath));
+		}
+		else if (FileSystem.exists(chartPath))
+		{
+			#if sys
+			if (ChartJsonStream.isSplitChart(chartPath) || ChartJsonStream.hasNamedMultipartParts(chartPath))
+			{
+				var fullSong:Dynamic = ChartJsonStream.loadSong(chartPath, true);
+				song = fromObject({song: fullSong});
+			}
+			else
+			#end
+				song = parseJSON(File.getContent(chartPath));
+		}
+		else throw 'Chart source is missing: ' + chartPath;
+		if (song == null || song.notes == null) throw 'The standard note renderer could not rebuild this chart';
+		notesStripped = false;
+		#end
+		return song;
+	}
 
 	public static function parseJSON(rawData:String, ?nameForError:String = null, ?convertTo:String = 'psych_v1'):SwagSong
 		return fromObject(Json.parse(rawData), nameForError, convertTo);

@@ -125,7 +125,8 @@ class RGBShaderReference
 			parent.g = _original.g;
 			parent.b = _original.b;
 			parent.mult = _original.mult;
-			_owner.shader = parent.shader;
+			// Keep disabled note shaders disabled after a palette clone.
+			_owner.shader = enabled ? parent.shader : null;
 			//trace('created new shader');
 		}
 	}

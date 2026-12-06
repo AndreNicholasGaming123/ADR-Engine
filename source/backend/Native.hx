@@ -55,7 +55,7 @@ void getHandle() {
 }
 ')
 #end
-class Native
+class ADRPulseNativeBridge
 {
 	public static function __init__():Void
 	{

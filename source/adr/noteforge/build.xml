@@ -1,0 +1,51 @@
+<xml>
+  <set name="NOTEFORGE_NATIVE_DIR" value="${this_dir}" />
+  <files id="haxe">
+    <compilervalue name="-I" value="${NOTEFORGE_NATIVE_DIR}/" />
+  </files>
+  <files id="noteforge_lzma" dir="${NOTEFORGE_NATIVE_DIR}">
+    <compilerflag value="-DZ7_ST" />
+    <compilervalue name="-I" value="${NOTEFORGE_NATIVE_DIR}/" />
+    <file name="noteforge_lzma_glue.c" />
+    <file name="LzmaEnc.c" />
+    <file name="LzmaDec.c" />
+    <file name="LzFind.c" />
+    <file name="CpuArch.c" />
+  </files>
+  <files id="noteforge_zstd" dir="${NOTEFORGE_NATIVE_DIR}">
+    <compilerflag value="-DZSTD_DISABLE_ASM" />
+    <compilerflag value="-DZSTD_LEGACY_SUPPORT=0" />
+    <compilerflag value="-DXXH_NAMESPACE=ZSTD_" />
+    <compilervalue name="-I" value="${NOTEFORGE_NATIVE_DIR}/" />
+    <file name="debug.c" />
+    <file name="entropy_common.c" />
+    <file name="error_private.c" />
+    <file name="fse_decompress.c" />
+    <file name="pool.c" />
+    <file name="threading.c" />
+    <file name="xxhash.c" />
+    <file name="zstd_common.c" />
+    <file name="fse_compress.c" />
+    <file name="hist.c" />
+    <file name="huf_compress.c" />
+    <file name="zstd_compress.c" />
+    <file name="zstd_compress_literals.c" />
+    <file name="zstd_compress_sequences.c" />
+    <file name="zstd_compress_superblock.c" />
+    <file name="zstd_double_fast.c" />
+    <file name="zstd_fast.c" />
+    <file name="zstd_lazy.c" />
+    <file name="zstd_ldm.c" />
+    <file name="zstd_opt.c" />
+    <file name="zstd_preSplit.c" />
+    <file name="zstdmt_compress.c" />
+    <file name="huf_decompress.c" />
+    <file name="zstd_ddict.c" />
+    <file name="zstd_decompress.c" />
+    <file name="zstd_decompress_block.c" />
+  </files>
+  <target id="haxe">
+    <files id="noteforge_lzma" />
+    <files id="noteforge_zstd" />
+  </target>
+</xml>

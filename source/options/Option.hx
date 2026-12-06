@@ -1,5 +1,9 @@
 package options;
 
+import adr.noteforge.NoteForgeConfig;
+
+import backend.ClientPrefs;
+
 typedef Keybind = {
 	keyboard:String,
 	gamepad:String
@@ -118,7 +122,11 @@ class Option
 			else keys.gamepad = value;
 			return value;
 		}
-		return Reflect.setProperty(ClientPrefs.data, variable, value);
+		Reflect.setProperty(ClientPrefs.data, variable, value);
+		// JSON-authoritative NoteForge options must persist to the manifest file.
+		if (NoteForgeConfig.isJsonSetting(variable))
+			NoteForgeConfig.save(ClientPrefs.data);
+		return value;
 	}
 
 	var _name:String = null;
