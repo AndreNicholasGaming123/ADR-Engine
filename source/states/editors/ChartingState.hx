@@ -1249,7 +1249,7 @@ class ChartingState extends MusicBeatState
 		var tab_group_density = new FlxUI(null, UI_box);
 		tab_group_density.name = 'Density';
 
-		noteDensityStepper = new FlxUINumericStepper(10, 20, 16, noteDensity, 1, 2345987234598723459875, 0);
+		noteDensityStepper = new FlxUINumericStepper(10, 20, 16, noteDensity, 1, 2.3459872345987235e21, 0);
 		noteDensityStepper.name = 'note_density';
 		blockPressWhileTypingOnStepper.push(noteDensityStepper);
 
