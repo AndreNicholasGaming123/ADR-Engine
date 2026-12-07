@@ -1,23 +1,47 @@
-# ADR Engine (Andre's FNF Engine)
+# ADR Engine
+### Andre's Personal Friday Night Funkin' Engine
 
-ADR Engine is a **Psych Engine 1.0.4 fork** focused on high performance. It is designed to handle extremely large charts, from millions to potentially billions of notes, while keeping gameplay as smooth as possible and minimizing lag.
+**ADR Engine** is a high-performance Friday Night Funkin' engine designed primarily for Botplay, with a focus on handling large and extremely large charts while maintaining smooth performance and minimizing lag.
 
-The **NoteField** from the Threadripper Engine made a meaningful contribution to ADR Engine's performance. I want to make sure that work receives proper credit. Huge shoutout and thank you to everyone involved!
+ADR Engine is based on a fork of **Psych Engine 1.0.4**, with a focus on supporting Dave and Bambi mods and high-performance chart rendering.
 
-## Forking and using features
+## Features & Goals
 
-Want to fork ADR Engine? Go for it — you're free to make your own version!
+- High-performance chart handling.
+- Designed for Botplay.
+- Support for large and extremely large charts.
+- Optimizations focused on minimizing lag.
+- Built with Dave and Bambi mods in mind.
+- Based on Psych Engine 1.0.4.
 
-Want to use or adapt a feature from this engine? That's fine, too. Just make sure to give credit to ADR Engine and the original creators of the code or feature you're using.
+## Using ADR Engine's Features
 
-## Credits
+Want to add a feature from ADR Engine to your own engine?
 
-- **Andre Nicholas Junior** — Main coder and ADR Engine developer.
-- **Buateds / Threadripper Engine** — NoteField credit and performance contribution. Thank you for the work and inspiration!
-- **Shadow Mario** — Psych Engine codebase.
+Feel free to fork this project and use its features in your own engine!
 
-## Inspired by
+I don't mind if you use or modify my code. However, **please credit ADR Engine** when using its features or code.
 
-- JS Engine
-- H-Slice
-- Threadripper Engine
+## Collaboration
+
+If you're interested in collaborating on ADR Engine, the answer will most likely be **no**.
+
+ADR Engine is intended to be a solo development project.
+
+## Feature Requests
+
+Have an idea for a feature you'd like to see added to ADR Engine?
+
+Feature requests are welcome! Feel free to suggest improvements and new ideas.
+
+## Community
+
+Want to follow development, discuss ADR Engine, or suggest features?
+
+Join the ADR Engine Discord server!
+
+**Discord:** https://discord.gg/RwwdjwUw76
+
+---
+
+*ADR Engine — Built by Andre, focused on performance.*
