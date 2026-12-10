@@ -157,6 +157,17 @@ class Song
 		var formattedSong:String = Paths.formatToSongPath(jsonInput);
 		_lastPath = Paths.json('$formattedFolder/$formattedSong');
 
+		#if cpp
+		// Prefer the regular JSON chart, but accept Rust Editor binary bundles as the primary chart.
+		if (!FileSystem.exists(_lastPath))
+		{
+			var zstPath:String = Paths.getPath('data/$formattedFolder/$formattedSong.bin.zst');
+			var binPath:String = Paths.getPath('data/$formattedFolder/$formattedSong.bin');
+			if (FileSystem.exists(zstPath)) _lastPath = zstPath;
+			else if (FileSystem.exists(binPath)) _lastPath = binPath;
+		}
+		#end
+
 		_stripped = false;
 		#if cpp
 		// chart doesnt match the folder name?? just use the whole file name
@@ -168,6 +179,14 @@ class Song
 				formattedSong = bare;
 				_lastPath = Paths.json('$formattedFolder/$formattedSong');
 			}
+		}
+		// The difficulty-suffix fallback above may change the chart stem; resolve its binary sibling too.
+		if (!FileSystem.exists(_lastPath))
+		{
+			var alternateZst:String = Paths.getPath('data/$formattedFolder/$formattedSong.bin.zst');
+			var alternateBin:String = Paths.getPath('data/$formattedFolder/$formattedSong.bin');
+			if (FileSystem.exists(alternateZst)) _lastPath = alternateZst;
+			else if (FileSystem.exists(alternateBin)) _lastPath = alternateBin;
 		}
 		var packed:String = adrFor(formattedFolder, formattedSong);
 		// If the requested chart name is a song prefix, select its first part.
@@ -196,6 +215,14 @@ class Song
 			}
 		}
 		#if sys
+		else if(adr.noteforge.NoteForgeBinZstReader.isBinaryPath(_lastPath))
+		{
+			if (!ClientPrefs.data.enableNoteForge)
+				throw 'Rust Editor .bin/.bin.zst charts require NoteForge. Enable NoteForge in the performance settings.';
+			var entry:adr.noteforge.NoteForgeCache.CacheEntry = adr.noteforge.NoteForge.prepare(_lastPath);
+			_stripped = true;
+			return adr.noteforge.NoteForgeBinZstReader.songObject(entry.meta, jsonInput);
+		}
 		else if(ChartJsonStream.isSplitChart(_lastPath) || ChartJsonStream.hasNamedMultipartParts(_lastPath))
 		{
 			// NoteForge uses a disk-backed stream; disabled mode reconstructs ordinary note arrays.
@@ -326,6 +353,8 @@ class Song
 		#if cpp
 		if (chartPath == null || chartPath.length == 0)
 			throw 'Cannot disable NoteForge for this chart: its source path is unavailable';
+		if (adr.noteforge.NoteForgeBinZstReader.isBinaryPath(chartPath))
+			throw 'Rust Editor .bin/.bin.zst charts require NoteForge and cannot be restored as ordinary Psych note arrays';
 		if (adr.noteforge.NoteForgePackedChart.isAdr(chartPath))
 		{
 			var packedPath:String = adr.noteforge.NoteForgePackedChart.diskPath(chartPath);
