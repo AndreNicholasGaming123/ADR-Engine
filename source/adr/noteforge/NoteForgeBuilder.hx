@@ -15,12 +15,16 @@ class NoteForgeBuilder
 	}
 
 	public inline function add(timeMs:Float, lane:Int, lengthMs:Float):Void
+		addCount(timeMs, lane, lengthMs, 1);
+
+	/** Add a batch of notes at one timestamp without allocating one entry per note. */
+	public inline function addCount(timeMs:Float, lane:Int, lengthMs:Float, count:Int):Void
 	{
-		if (Math.isNaN(timeMs) || lane < 0 || lane >= laneCount) {
+		if (Math.isNaN(timeMs) || Math.isNaN(lengthMs) || lane < 0 || lane >= laneCount || count < 1) {
 			dropped++;
 			return;
 		}
-		lanes[lane].add(Math.fround(timeMs * 1000), lengthMs > 0 ? Math.fround(lengthMs * 1000) : 0, 1);
+		lanes[lane].add(Math.fround(timeMs * 1000), lengthMs > 0 ? Math.fround(lengthMs * 1000) : 0, count);
 	}
 
 	public inline function laneOf(raw:Int, right:Bool):Int

@@ -8,6 +8,12 @@ class NoteForgeChartMeta
 	public var bpm:Float = 100;
 	public var speed:Float = 1;
 	public var keys:Int = 4;
+	public var player1:String = 'bf';
+	public var player2:String = 'dad';
+	public var gfVersion:String = 'gf';
+	public var needsVoices:Bool = true;
+	public var sectionLengths:Array<Int> = [];
+	public var sectionMustHit:Array<Bool> = [];
 
 	public var notes:Float = 0;
 
@@ -29,6 +35,12 @@ class NoteForgeChartMeta
 			bpm: bpm,
 			speed: speed,
 			keys: keys,
+			player1: player1,
+			player2: player2,
+			gfVersion: gfVersion,
+			needsVoices: needsVoices,
+			sectionLengths: sectionLengths,
+			sectionMustHit: sectionMustHit,
 			notes: notes,
 			entries: entries,
 			firstMs: firstMs,
@@ -49,6 +61,14 @@ class NoteForgeChartMeta
 		m.bpm = num(o.bpm, 100);
 		m.speed = num(o.speed, 1);
 		m.keys = Std.int(num(o.keys, 4));
+		m.player1 = o.player1 != null ? Std.string(o.player1) : 'bf';
+		m.player2 = o.player2 != null ? Std.string(o.player2) : 'dad';
+		m.gfVersion = o.gfVersion != null ? Std.string(o.gfVersion) : 'gf';
+		m.needsVoices = o.needsVoices == null ? true : o.needsVoices == true;
+		var savedLengths:Array<Dynamic> = o.sectionLengths;
+		var savedMustHit:Array<Dynamic> = o.sectionMustHit;
+		if (savedLengths != null) for (v in savedLengths) m.sectionLengths.push(Std.int(num(v, 16)));
+		if (savedMustHit != null) for (v in savedMustHit) m.sectionMustHit.push(v == true);
 		m.notes = num(o.notes, 0);
 		m.entries = num(o.entries, 0);
 		m.firstMs = num(o.firstMs, 0);

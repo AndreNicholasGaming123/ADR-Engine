@@ -172,6 +172,54 @@ static bool natZstdDecode(Array<unsigned char> src, int srcPos, int srcLen, Arra
 	return !ZSTD_isError(r) && r == (size_t)dstLen;
 }
 
+static bool natZstdDecompressFile(::String srcPath, ::String dstPath)
+{
+	FILE *in = 0, *out = 0;
+#ifdef _WIN32
+	hx::strbuf srcBuf, dstBuf;
+	in = _wfopen(srcPath.wchar_str(&srcBuf), L"rb");
+	if (!in) return false;
+	out = _wfopen(dstPath.wchar_str(&dstBuf), L"wb");
+#else
+	hx::strbuf srcBuf, dstBuf;
+	in = fopen(srcPath.utf8_str(&srcBuf), "rb");
+	if (!in) return false;
+	out = fopen(dstPath.utf8_str(&dstBuf), "wb");
+#endif
+	if (!out) { fclose(in); return false; }
+	ZSTD_DStream *stream = ZSTD_createDStream();
+	if (!stream) { fclose(in); fclose(out); return false; }
+	size_t init = ZSTD_initDStream(stream);
+	bool ok = !ZSTD_isError(init);
+	char inputBuffer[1 << 16];
+	char outputBuffer[1 << 16];
+	size_t remaining = 1;
+	hx::EnterGCFreeZone();
+	while (ok)
+	{
+		size_t got = fread(inputBuffer, 1, sizeof(inputBuffer), in);
+		if (got == 0) break;
+		ZSTD_inBuffer input = { inputBuffer, got, 0 };
+		bool drain = false;
+		while (input.pos < input.size || drain)
+		{
+			ZSTD_outBuffer output = { outputBuffer, sizeof(outputBuffer), 0 };
+			size_t before = input.pos;
+			remaining = ZSTD_decompressStream(stream, &output, &input);
+			if (ZSTD_isError(remaining)) { ok = false; break; }
+			if (output.pos > 0 && fwrite(outputBuffer, 1, output.pos, out) != output.pos) { ok = false; break; }
+			drain = output.pos == sizeof(outputBuffer) && remaining != 0;
+			if (input.pos == before && output.pos == 0) break;
+		}
+	}
+	hx::ExitGCFreeZone();
+	if (ferror(in) || remaining != 0 || fflush(out) != 0) ok = false;
+	ZSTD_freeDStream(stream);
+	fclose(in);
+	fclose(out);
+	return ok;
+}
+
 static int natZstdEncode(Array<unsigned char> src, int srcPos, int srcLen, Array<unsigned char> dst, int dstPos, int dstRoom, int level)
 {
 	ZSTD_CCtx *ctx = ZSTD_createCCtx();
@@ -301,6 +349,15 @@ class NoteForgeNativeBridge
 		#if cpp
 		return untyped __cpp__('natLzmaDecode({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7})', src.getData(), srcPos, srcLen, dst.getData(), dstPos, dstLen,
 			props.getData(), propsPos);
+		#else
+		return false;
+		#end
+	}
+
+	public static function zstdDecompressFile(srcPath:String, dstPath:String):Bool
+	{
+		#if cpp
+		return untyped __cpp__('natZstdDecompressFile({0}, {1})', srcPath, dstPath);
 		#else
 		return false;
 		#end
